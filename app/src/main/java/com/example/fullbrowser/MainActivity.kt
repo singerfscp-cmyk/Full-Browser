@@ -27,18 +27,16 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var statusBg: View   // উপরের স্ট্যাটাস বারের রঙিন ব্যাকগ্রাউন্ড
+    private lateinit var statusBg: View
     private lateinit var webView: WebView
     private lateinit var fullscreenHolder: FrameLayout
 
-    // এখানে আপনার ওয়েবসাইটের URL দিন
     private val homeUrl = "https://ashrafcv.wapka.site"
 
     private var currentColor = Color.WHITE
     private var colorAnimator: ValueAnimator? = null
     private val handler = Handler(Looper.getMainLooper())
 
-    // পেজের উপরের অংশের ব্যাকগ্রাউন্ড রঙ বের করার JS
     private val colorJs = """
         (function(){
           function toHex(c){
@@ -69,6 +67,17 @@ class MainActivity : AppCompatActivity() {
         })()
     """.trimIndent()
 
+    private val zoomJs = """
+        (function(){
+          var m=document.querySelector('meta[name=viewport]');
+          if(m){
+            m.content=m.content
+              .replace(/user-scalable\s*=\s*(no|0)/gi,'user-scalable=yes')
+              .replace(/maximum-scale\s*=\s*[\d.]+/gi,'maximum-scale=10');
+          }
+        })()
+    """.trimIndent()
+
     private val poller = object : Runnable {
         override fun run() {
             detectColor()
@@ -80,7 +89,6 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // ফুল স্ক্রিন (edge-to-edge): উপরে স্ট্যাটাস বার, নিচে শুধু ফোনের নেভিগেশন
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
@@ -98,10 +106,16 @@ class MainActivity : AppCompatActivity() {
             loadWithOverviewMode = true
             useWideViewPort = true
             mediaPlaybackRequiresUserGesture = false
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
         }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = false
-            override fun onPageFinished(v: WebView, url: String?) = detectColor()
+            override fun onPageFinished(v: WebView, url: String?) {
+                detectColor()
+                v.evaluateJavascript(zoomJs, null)
+            }
         }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowCustomView(view: View, cb: CustomViewCallback) {
@@ -114,7 +128,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // মোবাইলের ব্যাক বাটন/জেস্চার
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (webView.canGoBack()) webView.goBack() else finish()
@@ -130,15 +143,12 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.WHITE)
         }
 
-        // স্ট্যাটাস বার — শুরুতে সাদা
         statusBg = View(this).apply { setBackgroundColor(Color.WHITE) }
         root.addView(statusBg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
 
-        // বাকি পুরো জায়গা ওয়েবসাইটের
         webView = WebView(this)
         root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // ভিডিও ফুল স্ক্রিনের জন্য ওভারলে
         fullscreenHolder = FrameLayout(this).apply {
             visibility = View.GONE
             setBackgroundColor(Color.BLACK)
@@ -154,7 +164,6 @@ class MainActivity : AppCompatActivity() {
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             statusBg.layoutParams.height = sb.top
             statusBg.requestLayout()
-            // ফোনের নেভিগেশন বারের জায়গা ছেড়ে দেওয়া (কিবোর্ড খুললে কিবোর্ডের জায়গা)
             root.setPadding(0, 0, 0, maxOf(nav.bottom, ime.bottom))
             insets
         }
@@ -177,7 +186,6 @@ class MainActivity : AppCompatActivity() {
             start()
         }
         currentColor = target
-        // ব্যাকগ্রাউন্ড হালকা হলে গাঢ় আইকন, গাঢ় হলে সাদা আইকন
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars =
             ColorUtils.calculateLuminance(target) > 0.5
     }
