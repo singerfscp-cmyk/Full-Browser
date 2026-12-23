@@ -24,11 +24,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var statusBg: View
     private lateinit var webView: WebView
+    private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var fullscreenHolder: FrameLayout
 
     private val homeUrl = "https://ashrafcv.wapka.site"
@@ -113,6 +115,7 @@ class MainActivity : AppCompatActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = false
             override fun onPageFinished(v: WebView, url: String?) {
+                swipeRefresh.isRefreshing = false
                 detectColor()
                 v.evaluateJavascript(zoomJs, null)
             }
@@ -147,7 +150,24 @@ class MainActivity : AppCompatActivity() {
         root.addView(statusBg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
 
         webView = WebView(this)
-        root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // উপর থেকে নিচে টানলে রিফ্রেশ
+        swipeRefresh = SwipeRefreshLayout(this).apply {
+            addView(
+                webView,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            setOnRefreshListener { webView.reload() }
+            // পেজ একদম উপরে থাকলেই শুধু রিফ্রেশ হবে
+            setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
+        }
+        root.addView(
+            swipeRefresh,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
 
         fullscreenHolder = FrameLayout(this).apply {
             visibility = View.GONE
