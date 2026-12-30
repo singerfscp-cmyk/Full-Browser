@@ -39,6 +39,9 @@ class MainActivity : AppCompatActivity() {
     private var colorAnimator: ValueAnimator? = null
     private val handler = Handler(Looper.getMainLooper())
 
+    // Priority 1: theme-color meta tag of the current page.
+    // Priority 2: background of the element at the top, skipping body/html
+    // (body background was being picked up and making the status bar light).
     private val colorJs = """
         (function(){
           function toHex(c){
@@ -51,18 +54,18 @@ class MainActivity : AppCompatActivity() {
             }).join('');
           }
           try{
-            var e=document.elementFromPoint(window.innerWidth/2,2);
-            while(e){
-              var c=toHex(getComputedStyle(e).backgroundColor);
-              if(c) return c;
-              e=e.parentElement;
-            }
-            var t=document.querySelector('meta[name=theme-color]');
-            if(t){
+            var t=document.querySelector('meta[name="theme-color"]');
+            if(t && t.content){
               var x=document.createElement('canvas').getContext('2d');
               x.fillStyle=t.content;
               var v=x.fillStyle;
               if(v.charAt(0)=='#') return v;
+            }
+            var e=document.elementFromPoint(window.innerWidth/2,2);
+            while(e && e!==document.body && e!==document.documentElement){
+              var c=toHex(getComputedStyle(e).backgroundColor);
+              if(c) return c;
+              e=e.parentElement;
             }
           }catch(err){}
           return '#ffffff';
