@@ -1,4 +1,4 @@
-package com.example.moneyscreen
+package com.example.fullbrowser
 
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -21,9 +21,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 class MainActivity : AppCompatActivity() {
 
     private val defaultColor = Color.parseColor("#111111")
-    private val pageUrl = "https://your-link-here/money.html" // আপনার সাইটের লিংক
+    private val pageUrl = "https://your-link-here/money.html" // আপনার Wapka লিংক বসান
 
-    // Money হেডারের গ্রেডিয়েন্ট: বাঁ দিকে হালকা ধূসর, ডান দিকে সামান্য সোনালি ছোপ
+    // Money হেডারের গ্রেডিয়েন্ট
     private val headerGradient = GradientDrawable(
         GradientDrawable.Orientation.LEFT_RIGHT,
         intArrayOf(
@@ -42,45 +42,41 @@ class MainActivity : AppCompatActivity() {
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = defaultColor
 
-        root = FrameLayout(this).apply { setBackgroundColor(defaultColor) }
+        root = FrameLayout(this)
+        root.setBackgroundColor(defaultColor)
 
-        webView = WebView(this).apply {
-            setBackgroundColor(defaultColor)
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
+        webView = WebView(this)
+        webView.setBackgroundColor(defaultColor)
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true
+        webView.isVerticalScrollBarEnabled = false
+        webView.isHorizontalScrollBarEnabled = false
+        webView.overScrollMode = View.OVER_SCROLL_NEVER
 
-            // স্ক্রল বার লুকানো
-            isVerticalScrollBarEnabled = false
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                applyHeaderGradient()
+            }
 
-            webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                    applyHeaderGradient()
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    val js = "(function(){var m=document.querySelector('meta[name=\"theme-color\"]');return m?m.content:'';})();"
-                    view?.evaluateJavascript(js) { raw ->
-                        val color = parseColor(raw)
-                        if (color == null || color == defaultColor) {
-                            // Money পেজ বা রং না থাকলে: হেডারের মতো গ্রেডিয়েন্ট
-                            applyHeaderGradient()
-                        } else {
-                            applySolidColor(color)
-                        }
+            override fun onPageFinished(view: WebView?, url: String?) {
+                val js = "(function(){var m=document.querySelector('meta[name=\"theme-color\"]');return m?m.content:'';})();"
+                view?.evaluateJavascript(js) { raw ->
+                    val color = parseColor(raw)
+                    if (color == null || color == defaultColor) {
+                        applyHeaderGradient()
+                    } else {
+                        applySolidColor(color)
                     }
                 }
             }
         }
 
-        // স্ট্যাটাস বারের নিচের জায়গা (গ্রেডিয়েন্ট বা সলিড রং)
-        statusBg = View(this).apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0)
-                .apply { gravity = Gravity.TOP }
-            background = headerGradient
-        }
+        statusBg = View(this)
+        statusBg.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0
+        ).apply { gravity = Gravity.TOP }
 
         root.addView(
             webView,
@@ -93,11 +89,10 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val top = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
-            val bottom = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
-            statusBg.layoutParams.height = top
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            statusBg.layoutParams.height = bars.top
             statusBg.requestLayout()
-            webView.setPadding(0, top, 0, bottom)
+            webView.setPadding(0, bars.top, 0, bars.bottom)
             insets
         }
 
@@ -124,7 +119,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyHeaderGradient() {
         statusBg.background = headerGradient
-        // গাঢ় রং, তাই সাদা আইকন
         setLightIcons(false)
     }
 
