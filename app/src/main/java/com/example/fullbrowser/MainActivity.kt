@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -22,8 +24,9 @@ class MainActivity : AppCompatActivity() {
 
     private val defaultColor = Color.parseColor("#111111")
     private val pageUrl = "https://ashrafcv.wapka.site"
+    private val handler = Handler(Looper.getMainLooper())
 
-    // Money হেডারের গ্রেডিয়েন্ট
+    // Money হেডারের গ্রেডিয়েন্ট (স্ট্যাটাস বারের ডিফল্ট)
     private val headerGradient = GradientDrawable(
         GradientDrawable.Orientation.LEFT_RIGHT,
         intArrayOf(
@@ -36,6 +39,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var root: FrameLayout
     private lateinit var webView: WebView
     private lateinit var statusBg: View
+
+    private val readThemeJs =
+        "(function(){var m=document.querySelector('meta[name=\"theme-color\"]');return m?m.content:'';})();"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,15 +67,9 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
-                val js = "(function(){var m=document.querySelector('meta[name=\"theme-color\"]');return m?m.content:'';})();"
-                view?.evaluateJavascript(js) { raw ->
-                    val color = parseColor(raw)
-                    if (color == null || color == defaultColor) {
-                        applyHeaderGradient()
-                    } else {
-                        applySolidColor(color)
-                    }
-                }
+                readThemeColor(view)
+                // পেজের JavaScript পরে meta ট্যাগ বসালে আবার পড়া
+                handler.postDelayed({ readThemeColor(view) }, 800)
             }
         }
 
@@ -78,6 +78,7 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0
         ).apply { gravity = Gravity.TOP }
 
+        // WebView স্ট্যাটাস বারের নিচ থেকে শুরু হবে, তাই স্ক্রলে লেখা ঢাকা পড়বে না
         root.addView(
             webView,
             FrameLayout.LayoutParams(
@@ -90,9 +91,15 @@ class MainActivity : AppCompatActivity() {
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+
             statusBg.layoutParams.height = bars.top
             statusBg.requestLayout()
-            webView.setPadding(0, bars.top, 0, bars.bottom)
+
+            val lp = webView.layoutParams as FrameLayout.LayoutParams
+            lp.topMargin = bars.top
+            lp.bottomMargin = bars.bottom
+            webView.layoutParams = lp
+
             insets
         }
 
@@ -104,6 +111,17 @@ class MainActivity : AppCompatActivity() {
 
         applyHeaderGradient()
         webView.loadUrl(pageUrl)
+    }
+
+    private fun readThemeColor(view: WebView?) {
+        view?.evaluateJavascript(readThemeJs) { raw ->
+            val color = parseColor(raw)
+            if (color == null) {
+                applyHeaderGradient()
+            } else {
+                applySolidColor(color)
+            }
+        }
     }
 
     private fun parseColor(raw: String?): Int? {
