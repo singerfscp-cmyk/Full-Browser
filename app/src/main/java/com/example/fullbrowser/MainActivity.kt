@@ -22,11 +22,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : AppCompatActivity() {
 
-    private val defaultColor = Color.parseColor("#111111")
     private val pageUrl = "https://ashrafcv.wapka.site"
+    private val headerColor = Color.parseColor("#111111")
     private val handler = Handler(Looper.getMainLooper())
 
-    // Money হেডারের গ্রেডিয়েন্ট (স্ট্যাটাস বারের ডিফল্ট)
+    // Money পেজের হেডার গ্রেডিয়েন্ট (theme-color #111111 হলে ব্যবহার হবে)
     private val headerGradient = GradientDrawable(
         GradientDrawable.Orientation.LEFT_RIGHT,
         intArrayOf(
@@ -40,21 +40,31 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var statusBg: View
 
-    private val readThemeJs =
-        "(function(){var m=document.querySelector('meta[name=\"theme-color\"]');return m?m.content:'';})();"
+    // পেজের theme-color, না থাকলে body/html এর আসল ব্যাকগ্রাউন্ড রং
+    private val readColorJs = """
+        (function(){
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m && m.content) return m.content;
+            var c = getComputedStyle(document.body).backgroundColor;
+            if (!c || c === 'rgba(0, 0, 0, 0)' || c === 'transparent') {
+                c = getComputedStyle(document.documentElement).backgroundColor;
+            }
+            return c || '';
+        })();
+    """.trimIndent()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = defaultColor
+        window.navigationBarColor = Color.WHITE
 
         root = FrameLayout(this)
-        root.setBackgroundColor(defaultColor)
+        root.setBackgroundColor(Color.WHITE)
 
         webView = WebView(this)
-        webView.setBackgroundColor(defaultColor)
+        webView.setBackgroundColor(Color.WHITE)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.isVerticalScrollBarEnabled = false
@@ -63,13 +73,14 @@ class MainActivity : AppCompatActivity() {
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                applyHeaderGradient()
+                // আগের পেজের রং যেন নতুন পেজে না আসে
+                applySolidColor(Color.WHITE)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
-                readThemeColor(view)
-                // পেজের JavaScript পরে meta ট্যাগ বসালে আবার পড়া
-                handler.postDelayed({ readThemeColor(view) }, 800)
+                readPageColor(view)
+                // পেজের JavaScript পরে কিছু বসালে আবার পড়া
+                handler.postDelayed({ readPageColor(view) }, 800)
             }
         }
 
@@ -78,7 +89,6 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0
         ).apply { gravity = Gravity.TOP }
 
-        // WebView স্ট্যাটাস বারের নিচ থেকে শুরু হবে, তাই স্ক্রলে লেখা ঢাকা পড়বে না
         root.addView(
             webView,
             FrameLayout.LayoutParams(
@@ -109,28 +119,40 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        applyHeaderGradient()
+        applySolidColor(Color.WHITE)
         webView.loadUrl(pageUrl)
     }
 
-    private fun readThemeColor(view: WebView?) {
-        view?.evaluateJavascript(readThemeJs) { raw ->
+    private fun readPageColor(view: WebView?) {
+        view?.evaluateJavascript(readColorJs) { raw ->
             val color = parseColor(raw)
-            if (color == null) {
-                applyHeaderGradient()
-            } else {
-                applySolidColor(color)
+            when {
+                color == null -> applySolidColor(Color.WHITE)
+                color == headerColor -> applyHeaderGradient()
+                else -> applySolidColor(color)
             }
         }
     }
 
+    // "#111111" বা "rgb(r, g, b)" দুই ধরনের রংই বোঝে
     private fun parseColor(raw: String?): Int? {
         if (raw == null) return null
         val clean = raw.trim().removeSurrounding("\"")
         if (clean.isEmpty() || clean == "null") return null
+
         return try {
-            Color.parseColor(clean)
-        } catch (e: IllegalArgumentException) {
+            if (clean.startsWith("#")) {
+                Color.parseColor(clean)
+            } else if (clean.startsWith("rgb")) {
+                val nums = Regex("[\\d.]+").findAll(clean).map { it.value.toDouble().toInt() }.toList()
+                if (nums.size < 3) return null
+                // rgba(..., 0) হলে স্বচ্ছ, তাই বাদ
+                if (nums.size == 4 && nums[3] == 0) return null
+                Color.rgb(nums[0], nums[1], nums[2])
+            } else {
+                null
+            }
+        } catch (e: Exception) {
             null
         }
     }
@@ -141,6 +163,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applySolidColor(color: Int) {
+        statusBg.background = null
         statusBg.setBackgroundColor(color)
         setLightIcons(ColorUtils.calculateLuminance(color) > 0.5)
     }
