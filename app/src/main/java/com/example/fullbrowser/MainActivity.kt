@@ -1,22 +1,15 @@
-package com.example.fullbrowser
+package com.example.moneyscreen
 
-import android.animation.ArgbEvaluator
-import android.animation.ValueAnimator
-import android.annotation.SuppressLint
+import android.graphics.Bitmap
 import android.graphics.Color
-import android.os.Build
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
@@ -24,114 +17,88 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var statusBg: View
+    private val defaultColor = Color.parseColor("#111111")
+    private val pageUrl = "https://your-link-here/money.html" // আপনার সাইটের লিংক
+
+    // Money হেডারের গ্রেডিয়েন্ট: বাঁ দিকে হালকা ধূসর, ডান দিকে সামান্য সোনালি ছোপ
+    private val headerGradient = GradientDrawable(
+        GradientDrawable.Orientation.LEFT_RIGHT,
+        intArrayOf(
+            Color.parseColor("#353535"),
+            Color.parseColor("#1E1E1E"),
+            Color.parseColor("#2A2820")
+        )
+    )
+
+    private lateinit var root: FrameLayout
     private lateinit var webView: WebView
-    private lateinit var swipeRefresh: SwipeRefreshLayout
-    private lateinit var fullscreenHolder: FrameLayout
+    private lateinit var statusBg: View
 
-    private val homeUrl = "https://ashrafcv.wapka.site"
-
-    private var currentColor = Color.WHITE
-    private var colorAnimator: ValueAnimator? = null
-    private val handler = Handler(Looper.getMainLooper())
-
-    // Priority 1: theme-color meta tag of the current page.
-    // Priority 2: background of the element at the top, skipping body/html
-    // (body background was being picked up and making the status bar light).
-    private val colorJs = """
-        (function(){
-          function toHex(c){
-            var m=c.match(/[\d.]+/g);
-            if(!m||m.length<3) return null;
-            var a=m.length>3?parseFloat(m[3]):1;
-            if(a<0.05) return null;
-            return '#'+[0,1,2].map(function(i){
-              return ('0'+parseInt(m[i]).toString(16)).slice(-2);
-            }).join('');
-          }
-          try{
-            var t=document.querySelector('meta[name="theme-color"]');
-            if(t && t.content){
-              var x=document.createElement('canvas').getContext('2d');
-              x.fillStyle=t.content;
-              var v=x.fillStyle;
-              if(v.charAt(0)=='#') return v;
-            }
-            var e=document.elementFromPoint(window.innerWidth/2,2);
-            while(e && e!==document.body && e!==document.documentElement){
-              var c=toHex(getComputedStyle(e).backgroundColor);
-              if(c) return c;
-              e=e.parentElement;
-            }
-          }catch(err){}
-          return '#ffffff';
-        })()
-    """.trimIndent()
-
-    private val zoomJs = """
-        (function(){
-          var m=document.querySelector('meta[name=viewport]');
-          if(m){
-            m.content=m.content
-              .replace(/user-scalable\s*=\s*(no|0)/gi,'user-scalable=yes')
-              .replace(/maximum-scale\s*=\s*[\d.]+/gi,'maximum-scale=10');
-          }
-        })()
-    """.trimIndent()
-
-    private val poller = object : Runnable {
-        override fun run() {
-            detectColor()
-            handler.postDelayed(this, 500)
-        }
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = Color.TRANSPARENT
-        if (Build.VERSION.SDK_INT >= 28) {
-            window.attributes.layoutInDisplayCutoutMode =
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 
-        buildUi()
+        root = FrameLayout(this).apply { setBackgroundColor(defaultColor) }
 
-        webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            loadWithOverviewMode = true
-            useWideViewPort = true
-            mediaPlaybackRequiresUserGesture = false
-            setSupportZoom(true)
-            builtInZoomControls = true
-            displayZoomControls = false
-        }
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = false
-            override fun onPageFinished(v: WebView, url: String?) {
-                swipeRefresh.isRefreshing = false
-                detectColor()
-                v.evaluateJavascript(zoomJs, null)
+        webView = WebView(this).apply {
+            setBackgroundColor(defaultColor)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+
+            // স্ক্রল বার লুকানো
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+
+            webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    applyHeaderGradient()
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    val js = "(function(){var m=document.querySelector('meta[name=\"theme-color\"]');return m?m.content:'';})();"
+                    view?.evaluateJavascript(js) { raw ->
+                        val color = parseColor(raw)
+                        if (color == null || color == defaultColor) {
+                            // Money পেজ বা রং না থাকলে: হেডারের মতো গ্রেডিয়েন্ট
+                            applyHeaderGradient()
+                        } else {
+                            applySolidColor(color)
+                        }
+                    }
+                }
             }
         }
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onShowCustomView(view: View, cb: CustomViewCallback) {
-                fullscreenHolder.addView(view)
-                fullscreenHolder.visibility = View.VISIBLE
-            }
-            override fun onHideCustomView() {
-                fullscreenHolder.removeAllViews()
-                fullscreenHolder.visibility = View.GONE
-            }
+
+        // স্ট্যাটাস বারের নিচের জায়গা (গ্রেডিয়েন্ট বা সলিড রং)
+        statusBg = View(this).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0)
+                .apply { gravity = Gravity.TOP }
+            background = headerGradient
+        }
+
+        root.addView(
+            webView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        root.addView(statusBg)
+        setContentView(root)
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val top = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+            val bottom = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+            statusBg.layoutParams.height = top
+            statusBg.requestLayout()
+            webView.setPadding(0, top, 0, bottom)
+            insets
         }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -140,93 +107,34 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        webView.loadUrl(intent?.dataString ?: homeUrl)
+        applyHeaderGradient()
+        webView.loadUrl(pageUrl)
     }
 
-    private fun buildUi() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.WHITE)
-        }
-
-        statusBg = View(this).apply { setBackgroundColor(Color.WHITE) }
-        root.addView(statusBg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
-
-        webView = WebView(this)
-
-        // উপর থেকে নিচে টানলে রিফ্রেশ
-        swipeRefresh = SwipeRefreshLayout(this).apply {
-            addView(
-                webView,
-                ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            )
-            setOnRefreshListener { webView.reload() }
-            // পেজ একদম উপরে থাকলেই শুধু রিফ্রেশ হবে
-            setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
-        }
-        root.addView(
-            swipeRefresh,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        )
-
-        fullscreenHolder = FrameLayout(this).apply {
-            visibility = View.GONE
-            setBackgroundColor(Color.BLACK)
-        }
-        val container = FrameLayout(this)
-        container.addView(root, FrameLayout.LayoutParams(-1, -1))
-        container.addView(fullscreenHolder, FrameLayout.LayoutParams(-1, -1))
-        setContentView(container)
-
-        ViewCompat.setOnApplyWindowInsetsListener(container) { _, insets ->
-            val sb = insets.getInsets(WindowInsetsCompat.Type.statusBars())
-            val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            statusBg.layoutParams.height = sb.top
-            statusBg.requestLayout()
-            root.setPadding(0, 0, 0, maxOf(nav.bottom, ime.bottom))
-            insets
+    private fun parseColor(raw: String?): Int? {
+        if (raw == null) return null
+        val clean = raw.trim().removeSurrounding("\"")
+        if (clean.isEmpty() || clean == "null") return null
+        return try {
+            Color.parseColor(clean)
+        } catch (e: IllegalArgumentException) {
+            null
         }
     }
 
-    private fun detectColor() {
-        webView.evaluateJavascript(colorJs) { raw ->
-            val hex = raw?.trim('"') ?: return@evaluateJavascript
-            val target = try { Color.parseColor(hex) } catch (e: Exception) { Color.WHITE }
-            applyStatusColor(target)
-        }
+    private fun applyHeaderGradient() {
+        statusBg.background = headerGradient
+        // গাঢ় রং, তাই সাদা আইকন
+        setLightIcons(false)
     }
 
-    private fun applyStatusColor(target: Int) {
-        if (target == currentColor) return
-        colorAnimator?.cancel()
-        colorAnimator = ValueAnimator.ofObject(ArgbEvaluator(), currentColor, target).apply {
-            duration = 250
-            addUpdateListener { statusBg.setBackgroundColor(it.animatedValue as Int) }
-            start()
-        }
-        currentColor = target
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars =
-            ColorUtils.calculateLuminance(target) > 0.5
+    private fun applySolidColor(color: Int) {
+        statusBg.setBackgroundColor(color)
+        setLightIcons(ColorUtils.calculateLuminance(color) > 0.5)
     }
 
-    override fun onResume() {
-        super.onResume()
-        webView.onResume()
-        handler.post(poller)
-    }
-
-    override fun onPause() {
-        handler.removeCallbacks(poller)
-        webView.onPause()
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        webView.destroy()
-        super.onDestroy()
+    private fun setLightIcons(light: Boolean) {
+        WindowInsetsControllerCompat(window, window.decorView)
+            .isAppearanceLightStatusBars = light
     }
 }
