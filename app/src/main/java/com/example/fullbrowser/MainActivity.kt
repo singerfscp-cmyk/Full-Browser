@@ -21,7 +21,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 class MainActivity : AppCompatActivity() {
 
     private val defaultColor = Color.parseColor("#111111")
-    private val pageUrl = "https://your-link-here/money.html" // আপনার Wapka লিংক বসান
+    private val pageUrl = "https://ashrafcv.wapka.site"
 
     // Money হেডারের গ্রেডিয়েন্ট
     private val headerGradient = GradientDrawable(
